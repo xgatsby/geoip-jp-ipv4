@@ -1,0 +1,204 @@
+# GeoIP Japan IPv4 — Source Registry
+# Referensi kebijakan: docs/data-sources.md & docx.md (PRD/TDS v1.0)
+#
+# status lisensi (license_status):
+#   - verified   : Lisensi telah diverifikasi mengizinkan penggunaan & distribusi yang direncanakan.
+#   - restricted : Ada syarat atribusi, EULA, atau batasan redistribusi; verifikasi sebelum rilis publik.
+#   - unknown    : Belum diverifikasi; otomatis diarahkan ke REVIEW sampai maintainer menetapkan status.
+#
+# kategori sumber (category):
+#   - geolocation : Kandidat sumber geolokasi IPv4 (dapat menjadi primary / secondary)
+#   - network     : Informasi ASN / jaringan (supporting only, bukan bukti geolokasi utama)
+#   - registry    : Alokasi RIR/NIR seperti APNIC/NRO/JPNIC (supporting only)
+#   - routing     : Data BGP/routing seperti RIPE RIS/RouteViews (supporting only)
+#   - geofeed     : RFC 8805 geofeed dari operator jaringan (supporting / pembanding)
+#   - anycast     : Penanda prefix anycast seperti LACeS (atribut analisis saja)
+#
+# role:
+#   - primary    : Sumber geolokasi utama
+#   - secondary  : Sumber geolokasi pembanding
+#   - supporting : Bukti pendukung (enrichment / cross-check)
+#   - disabled   : Tidak diproses dalam build saat ini
+
+version: "1.0"
+
+sources:
+  - id: maxmind-geolite2-country
+    name: MaxMind GeoLite2 Country
+    provider: MaxMind
+    category: geolocation
+    role: primary
+    enabled: true
+    local_dir: data/raw/geolocation/maxmind
+    expected_formats: [mmdb, csv, zip, gzip]
+    file_patterns: ["*geolite2*country*", "*geoip2*country*", "*maxmind*"]
+    url: "https://dev.maxmind.com/geoip/geolite2-free-geolocation-data"
+    license: "GeoLite2 EULA / CC BY-SA 4.0 (cek ketentuan terbaru sebelum redistribusi)"
+    license_status: restricted
+    freshness_max_days: 30
+    notes: "Sumber geolokasi utama kandidat. Jangan gunakan file ASN sebagai GeoIP."
+
+  - id: db-ip-lite-country
+    name: DB-IP IP to Country Lite
+    provider: DB-IP
+    category: geolocation
+    role: secondary
+    enabled: true
+    local_dir: data/raw/geolocation/db-ip
+    expected_formats: [mmdb, csv, gzip]
+    file_patterns: ["*dbip-country*", "*db-ip*"]
+    url: "https://db-ip.com/db/download/ip-to-country-lite"
+    license: "CC BY 4.0 (atribusi wajib)"
+    license_status: restricted
+    freshness_max_days: 45
+    notes: "Sumber geolokasi pembanding utama terhadap sumber primary."
+
+  - id: ip2location-lite-db1
+    name: IP2Location LITE DB1 Country
+    provider: IP2Location
+    category: geolocation
+    role: secondary
+    enabled: true
+    local_dir: data/raw/geolocation/ip2location
+    expected_formats: [csv, zip]
+    file_patterns: ["*ip2location*", "*ip-country*"]
+    url: "https://lite.ip2location.com/"
+    license: "IP2Location LITE License (atribusi wajib; verifikasi redistribusi)"
+    license_status: restricted
+    freshness_max_days: 45
+    notes: "Sumber pembanding tambahan dalam format rentang IP integer atau dotted IPv4."
+
+  - id: ipinfo-country
+    name: IPinfo Country Database
+    provider: IPinfo
+    category: geolocation
+    role: secondary
+    enabled: false
+    local_dir: data/raw/geolocation/ipinfo
+    expected_formats: [mmdb, csv, json, gzip]
+    file_patterns: ["*ipinfo*"]
+    url: "https://ipinfo.io/developers/database-download"
+    license: "IPinfo License (verifikasi paket & ketentuan distribusi)"
+    license_status: unknown
+    freshness_max_days: 45
+    notes: "Diaktifkan setelah file resmi tersedia dan license_status diverifikasi."
+
+  - id: iptoasn
+    name: IPtoASN
+    provider: IPtoASN
+    category: network
+    role: supporting
+    enabled: true
+    local_dir: data/raw/network/iptoasn
+    expected_formats: [tsv, gzip]
+    file_patterns: ["*ip2asn*", "*iptoasn*"]
+    url: "https://iptoasn.com/"
+    license: "PDDL (Public Domain Dedication and License) — verifikasi ulang"
+    license_status: verified
+    freshness_max_days: 30
+    notes: "Hanya untuk enrichment origin_asn; tidak boleh digunakan sebagai klaim lokasi JP."
+
+  - id: nro-delegated
+    name: NRO Extended Allocation and Assignment Stats
+    provider: NRO
+    category: registry
+    role: supporting
+    enabled: true
+    local_dir: data/raw/registry/nro
+    expected_formats: [txt, gzip]
+    file_patterns: ["*delegated-extended*", "*nro*"]
+    url: "https://www.nro.net/about/rirs/statistics/"
+    license: "Public RIR Statistics (verifikasi syarat atribusi)"
+    license_status: verified
+    freshness_max_days: 30
+    notes: "Bukti alokasi registrasi (allocation_country), bukan geolokasi fisik."
+
+  - id: apnic-delegated
+    name: APNIC Delegated Extended Stats
+    provider: APNIC
+    category: registry
+    role: supporting
+    enabled: true
+    local_dir: data/raw/registry/apnic
+    expected_formats: [txt, gzip]
+    file_patterns: ["*delegated-apnic*"]
+    url: "https://ftp.apnic.net/stats/apnic/"
+    license: "APNIC Statistics Terms"
+    license_status: verified
+    freshness_max_days: 30
+    notes: "Bukti alokasi registrasi regional Asia-Pasifik (allocation_country)."
+
+  - id: jpnic-delegated
+    name: JPNIC Statistics
+    provider: JPNIC
+    category: registry
+    role: supporting
+    enabled: false
+    local_dir: data/raw/registry/jpnic
+    expected_formats: [txt, csv, gzip]
+    file_patterns: ["*jpnic*"]
+    url: "https://www.nic.ad.jp/"
+    license: "JPNIC Terms (verifikasi sebelum distribusi)"
+    license_status: unknown
+    freshness_max_days: 45
+    notes: "Bukti alokasi nasional Jepang."
+
+  - id: geofeed
+    name: Operator Geofeed (RFC 8805)
+    provider: Various Network Operators
+    category: geofeed
+    role: supporting
+    enabled: false
+    local_dir: data/raw/geofeed
+    expected_formats: [csv, txt]
+    file_patterns: ["*geofeed*"]
+    url: "https://datatracker.ietf.org/doc/html/rfc8805"
+    license: "Per-operator (verifikasi masing-masing sumber)"
+    license_status: unknown
+    freshness_max_days: 30
+    notes: "Klaim lokasi mandiri dari operator jaringan; opsional (Could Have)."
+
+  - id: ripe-ris
+    name: RIPE RIS Routing Data
+    provider: RIPE NCC
+    category: routing
+    role: supporting
+    enabled: false
+    local_dir: data/raw/routing/ripe-ris
+    expected_formats: [txt, json, gzip]
+    file_patterns: ["*ripe-ris*", "*riswhois*"]
+    url: "https://www.ripe.net/analyse/internet-measurements/routing-information-service-ris/"
+    license: "RIPE NCC Terms"
+    license_status: unknown
+    freshness_max_days: 14
+    notes: "Opsional (Could Have): verifikasi pengumuman BGP."
+
+  - id: routeviews
+    name: RouteViews BGP Data
+    provider: University of Oregon RouteViews
+    category: routing
+    role: supporting
+    enabled: false
+    local_dir: data/raw/routing/routeviews
+    expected_formats: [txt, json, gzip]
+    file_patterns: ["*routeviews*"]
+    url: "https://www.routeviews.org/"
+    license: "RouteViews Data Policy"
+    license_status: unknown
+    freshness_max_days: 14
+    notes: "Opsional (Could Have): verifikasi pengumuman BGP."
+
+  - id: laces-anycast
+    name: LACeS Anycast Prefix List
+    provider: LACeS
+    category: anycast
+    role: supporting
+    enabled: false
+    local_dir: data/raw/anycast/laces
+    expected_formats: [txt, csv, json]
+    file_patterns: ["*laces*", "*anycast*"]
+    url: "https://github.com/bgptools/anycast-prefixes"
+    license: "Verifikasi sebelum digunakan"
+    license_status: unknown
+    freshness_max_days: 30
+    notes: "Atribut analisis anycast; bukan alasan otomatis untuk menghapus prefix."

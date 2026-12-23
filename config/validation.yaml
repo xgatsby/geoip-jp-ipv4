@@ -1,0 +1,85 @@
+# GeoIP Japan IPv4 — Validation, Reconciliation & Release Policy
+# Semua ambang batas dapat diaudit dan diubah tanpa mengubah kode program.
+
+version: "1.0"
+
+target_country: "JP"
+
+paths:
+  inbox_dir: "data/inbox/unclassified"
+  quarantine_unknown_format: "data/quarantine/unknown-format"
+  quarantine_insufficient_metadata: "data/quarantine/insufficient-metadata"
+  quarantine_needs_review: "data/quarantine/needs-review"
+  staging_dir: "data/staging"
+  normalized_dir: "data/normalized"
+  reconciled_dir: "data/reconciled"
+  master_dir: "data/master"
+  reports_dir: "data/reports"
+  source_audit_dir: "data/reports/source-audit"
+  output_singbox_dir: "output/sing-box"
+  logs_dir: "logs"
+
+intake:
+  # Batas keamanan ekstraksi arsip (mencegah zip bomb & path traversal)
+  max_file_size_bytes: 1073741824          # 1 GiB per file terkompresi
+  max_extracted_size_bytes: 2147483648     # 2 GiB total hasil ekstraksi
+  max_archive_entries: 200
+  max_compression_ratio: 100
+  supported_formats:
+    - mmdb
+    - csv
+    - tsv
+    - json
+    - txt
+    - cidr
+    - zip
+    - gzip
+  # Format yang dikenal tetapi belum memiliki parser MVP (akan dikarantina)
+  quarantine_formats:
+    - srs
+    - mrs
+    - dat
+    - sqlite
+    - unknown
+
+validation:
+  # Jumlah baris/record sampel awal untuk pemeriksaan struktur otomatis
+  sample_size: 2000
+  # Tolak file jika tidak memiliki data IPv4 sama sekali untuk sumber geolocation
+  require_ipv4_for_primary: true
+  require_country_for_primary: true
+  require_jp_records_for_primary: true
+  # Jika metadata sumber tidak lengkap atau lisensi unknown -> REVIEW
+  quarantine_unknown_license: true
+  # Tolak otomatis jika file hanya berisi IPv6/domain tanpa IPv4
+  reject_non_ipv4_only_sources: true
+  # Izinkan sumber dengan status license "restricted" untuk build lokal/internal
+  # Set false apabila ingin hanya menerima sumber berstatus "verified"
+  allow_restricted_license: true
+
+reconciliation:
+  # Kebijakan klasifikasi prefix JP (sesuai docx.md Bagian 2):
+  #   - corroborated  : primary = JP dan minimal 1 secondary = JP
+  #   - single_source : primary = JP dan tidak ada secondary yang mencakup prefix
+  #   - conflict      : primary = JP tetapi secondary menyatakan negara != JP
+  include_corroborated: true
+  include_single_source: true
+  # Mode ketat: conflict TIDAK masuk ke rilis produksi sampai ditinjau manual
+  include_conflict: false
+  # Prefix minimal dan maksimal yang diizinkan (IPv4 CIDR)
+  min_prefix_len: 8
+  max_prefix_len: 32
+  # Tolak rentang IPv4 private/reserved/loopback/multicast dari output GeoIP publik
+  exclude_special_use_ipv4: true
+
+release:
+  ruleset_name: "geoip-jp-ipv4"
+  # Format versi sing-box headless rule-set JSON (1, 2, atau 3)
+  singbox_ruleset_version: 2
+  # Nama binary sing-box (bisa diisi path lengkap seperti C:/Tools/sing-box/sing-box.exe)
+  singbox_binary: "C:/Users/Rizki Ramadhan Lubis/AppData/Local/Microsoft/WinGet/Packages/SagerNet.sing-box_Microsoft.Winget.Source_8wekyb3d8bbwe/sing-box-1.14.9-windows-amd64/sing-box.exe"
+  # Jika true, build akan gagal apabila binary sing-box tidak ditemukan
+  # Jika false, JSON dan manifest tetap dibuat dan status compile ditandai "skipped"
+  require_singbox_binary: false
+  # Metadata versi rilis default bila flag --release-version tidak diberikan
+  default_version_prefix: "v1.0.0"
