@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"geoip-japan-ipv4/src/compiler"
 	"geoip-japan-ipv4/src/config"
+	"geoip-japan-ipv4/src/file_detection"
 	"geoip-japan-ipv4/src/ingestion"
 	"geoip-japan-ipv4/src/models"
 	"geoip-japan-ipv4/src/normalization"
@@ -158,7 +160,7 @@ func cmdValidate(args []string) error {
 			files = []string{*target}
 		}
 	} else {
-		for _, dir := range []string{"data/raw", vc.Paths.StagingDir} {
+		for _, dir := range []string{"data/raw", vc.Paths.StagingExtractedDir} {
 			if found, err := collectFiles(dir); err == nil {
 				files = append(files, found...)
 			}
@@ -205,6 +207,29 @@ func cmdBuild(args []string) error {
 		version = fmt.Sprintf("%s-%s", vc.Release.DefaultVersionPrefix, time.Now().UTC().Format("20060102"))
 	}
 
+	// Guard awal: pastikan ada sumber geolocation primary yang aktif sebelum memproses file.
+	var enabledPrimary []models.SourceConfig
+	var enabledSecondary []models.SourceConfig
+	for _, s := range sf.Sources {
+		if !s.Enabled || s.Role == models.RoleDisabled {
+			continue
+		}
+		if s.Category == models.CategoryGeolocation && s.Role == models.RolePrimary {
+			enabledPrimary = append(enabledPrimary, s)
+		}
+		if s.Category == models.CategoryGeolocation && s.Role == models.RoleSecondary {
+			enabledSecondary = append(enabledSecondary, s)
+		}
+	}
+	if len(enabledPrimary) == 0 {
+		return fmt.Errorf("no enabled geolocation source with role 'primary' in %s", *sourcesPath)
+	}
+	if len(enabledSecondary) == 0 {
+		logger.Printf("[WARN] no enabled 'secondary' geolocation source; all %s prefixes will be marked single_source", vc.TargetCountry)
+	}
+
+	intakeExtracted := loadIntakeExtractedMap(filepath.Join(vc.Paths.SourceAuditDir, "latest-intake.json"))
+
 	var allNormalized []models.NormalizedRecord
 	var summaries []models.SourceSummary
 	var auditReports []models.ValidationReport
@@ -215,8 +240,9 @@ func cmdBuild(args []string) error {
 		if !src.Enabled || src.Role == models.RoleDisabled {
 			continue
 		}
-		files, err := collectFiles(src.LocalDir)
-		if err != nil || len(files) == 0 {
+		files := resolveSourceFiles(src, vc, intakeExtracted, logger)
+		if len(files) == 0 {
+			logger.Printf("  [SKIP:NO_FILES] %s (role=%s, dir=%s)", src.ID, src.Role, src.LocalDir)
 			continue
 		}
 		for _, path := range files {
@@ -278,8 +304,8 @@ func cmdBuild(args []string) error {
 		return err
 	}
 
-	if len(allNormalized) == 0 {
-		return fmt.Errorf("no accepted IPv4 source records found under data/raw/; place source files in data/raw/ or run 'intake' and inspect reports")
+	if err := reconciliation.ValidatePrimaryAvailability(sf.Sources, allNormalized, vc.TargetCountry); err != nil {
+		return err
 	}
 
 	res, err := reconciliation.Reconcile(allNormalized, summaries, vc, version, totalDuplicates)
@@ -359,6 +385,7 @@ func cmdStatus(args []string) error {
 	fmt.Printf("Rule-set name  : %s (sing-box JSON v%d)\n\n", vc.Release.RuleSetName, vc.Release.SingBoxRuleSetVersion)
 
 	fmt.Println("Configured Sources:")
+	primaryEnabled, secondaryEnabled := 0, 0
 	for _, s := range sf.Sources {
 		count := 0
 		if files, err := collectFiles(s.LocalDir); err == nil {
@@ -367,12 +394,24 @@ func cmdStatus(args []string) error {
 		state := "disabled"
 		if s.Enabled {
 			state = "enabled"
+			if s.Category == models.CategoryGeolocation && s.Role == models.RolePrimary {
+				primaryEnabled++
+			}
+			if s.Category == models.CategoryGeolocation && s.Role == models.RoleSecondary {
+				secondaryEnabled++
+			}
 		}
 		fmt.Printf("  - %-26s [%-8s | %-10s | license:%-10s] files=%d (%s)\n",
 			s.ID, state, s.Role, s.LicenseStatus, count, s.LocalDir)
 	}
+	fmt.Printf("\nGeolocation Roles Active: primary=%d secondary=%d\n", primaryEnabled, secondaryEnabled)
+	if primaryEnabled == 0 {
+		fmt.Println("  [WARN] No enabled 'primary' geolocation source! 'build' will fail until one is set.")
+	} else if primaryEnabled > 1 {
+		fmt.Println("  [WARN] Multiple enabled 'primary' geolocation sources; recommended setup is 1 primary + 1 secondary.")
+	}
 
-	fmt.Println("\nInbox & Quarantine:")
+	fmt.Println("\nInbox, Quarantine & Staging:")
 	for _, item := range []struct {
 		label string
 		dir   string
@@ -381,7 +420,7 @@ func cmdStatus(args []string) error {
 		{"quarantine/unknown-format", vc.Paths.QuarantineUnknownFormat},
 		{"quarantine/insufficient-metadata", vc.Paths.QuarantineInsufficientMetadata},
 		{"quarantine/needs-review", vc.Paths.QuarantineNeedsReview},
-		{"staging", vc.Paths.StagingDir},
+		{"staging/extracted", vc.Paths.StagingExtractedDir},
 	} {
 		count := 0
 		if files, err := collectFiles(item.dir); err == nil {
@@ -454,4 +493,75 @@ func shortHash(h string) string {
 		return h[:12]
 	}
 	return h
+}
+
+func loadIntakeExtractedMap(reportPath string) map[string][]string {
+	result := make(map[string][]string)
+	data, err := os.ReadFile(reportPath)
+	if err != nil {
+		return result
+	}
+	var records []models.IntakeRecord
+	if err := json.Unmarshal(data, &records); err != nil {
+		return result
+	}
+	for _, r := range records {
+		if r.MatchedSource == "" || len(r.ExtractedFiles) == 0 {
+			continue
+		}
+		result[r.MatchedSource] = append(result[r.MatchedSource], r.ExtractedFiles...)
+	}
+	return result
+}
+
+// resolveSourceFiles mengumpulkan file siap parse dari data/raw/<provider>/ dan
+// hasil ekstraksi arsip yang sesuai di data/staging/extracted/<hash12>/.
+func resolveSourceFiles(src models.SourceConfig, vc *models.ValidationConfig, intakeExtracted map[string][]string, logger *log.Logger) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	addUnique := func(p string) {
+		if _, err := os.Stat(p); err != nil {
+			return
+		}
+		key := strings.ToLower(filepath.Clean(p))
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, p)
+	}
+
+	if rawFiles, err := collectFiles(src.LocalDir); err == nil {
+		for _, p := range rawFiles {
+			det, err := file_detection.Detect(p)
+			if err != nil {
+				logger.Printf("  [WARN] detect failed for %s: %v", p, err)
+				continue
+			}
+			if det.ActualFormat == models.FormatZIP || det.ActualFormat == models.FormatGZIP {
+				h, err := ingestion.ComputeSHA256(p)
+				if err != nil {
+					logger.Printf("  [WARN] hash failed for %s: %v", p, err)
+					continue
+				}
+				extractDir := ingestion.ExtractedDirForHash(vc, h)
+				extracted, err := collectFiles(extractDir)
+				if err != nil || len(extracted) == 0 {
+					logger.Printf("  [HINT] archive %s (%s) not extracted yet; run 'geoip-jp intake' first", filepath.Base(p), src.ID)
+					continue
+				}
+				for _, ef := range extracted {
+					addUnique(ef)
+				}
+				continue
+			}
+			addUnique(p)
+		}
+	}
+
+	for _, ef := range intakeExtracted[src.ID] {
+		addUnique(ef)
+	}
+	sort.Strings(out)
+	return out
 }

@@ -28,7 +28,7 @@ sources:
     provider: MaxMind
     category: geolocation
     role: primary
-    enabled: true
+    enabled: false
     local_dir: data/raw/geolocation/maxmind
     expected_formats: [mmdb, csv, zip, gzip]
     file_patterns: ["*geolite2*country*", "*geoip2*country*", "*maxmind*"]
@@ -36,13 +36,13 @@ sources:
     license: "GeoLite2 EULA / CC BY-SA 4.0 (cek ketentuan terbaru sebelum redistribusi)"
     license_status: restricted
     freshness_max_days: 30
-    notes: "Sumber geolokasi utama kandidat. Jangan gunakan file ASN sebagai GeoIP."
+    notes: "Dinonaktifkan sementara karena file MaxMind belum tersedia lokal. Aktifkan lagi jika sudah ada."
 
   - id: db-ip-lite-country
     name: DB-IP IP to Country Lite
     provider: DB-IP
     category: geolocation
-    role: secondary
+    role: primary
     enabled: true
     local_dir: data/raw/geolocation/db-ip
     expected_formats: [mmdb, csv, gzip]
@@ -51,7 +51,7 @@ sources:
     license: "CC BY 4.0 (atribusi wajib)"
     license_status: restricted
     freshness_max_days: 45
-    notes: "Sumber geolokasi pembanding utama terhadap sumber primary."
+    notes: "Sumber geolokasi utama (sementara 1 primary + 1 secondary). Konfirmasi ulang setelah inspeksi inbox."
 
   - id: ip2location-lite-db1
     name: IP2Location LITE DB1 Country
@@ -60,13 +60,13 @@ sources:
     role: secondary
     enabled: true
     local_dir: data/raw/geolocation/ip2location
-    expected_formats: [csv, zip]
+    expected_formats: [mmdb, csv, zip]
     file_patterns: ["*ip2location*", "*ip-country*"]
     url: "https://lite.ip2location.com/"
-    license: "IP2Location LITE License (atribusi wajib; verifikasi redistribusi)"
+    license: "IP2Location LITE License / CC BY-SA 4.0 (atribusi wajib; verifikasi redistribusi)"
     license_status: restricted
     freshness_max_days: 45
-    notes: "Sumber pembanding tambahan dalam format rentang IP integer atau dotted IPv4."
+    notes: "Sumber pembanding independen (MMDB, CSV, atau ZIP). Konfirmasi ulang setelah inspeksi inbox."
 
   - id: ipinfo-country
     name: IPinfo Country Database

@@ -11,6 +11,7 @@ paths:
   quarantine_insufficient_metadata: "data/quarantine/insufficient-metadata"
   quarantine_needs_review: "data/quarantine/needs-review"
   staging_dir: "data/staging"
+  staging_extracted_dir: "data/staging/extracted"
   normalized_dir: "data/normalized"
   reconciled_dir: "data/reconciled"
   master_dir: "data/master"

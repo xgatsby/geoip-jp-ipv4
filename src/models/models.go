@@ -113,6 +113,7 @@ type PathsConfig struct {
 	QuarantineInsufficientMetadata  string `yaml:"quarantine_insufficient_metadata" json:"quarantine_insufficient_metadata"`
 	QuarantineNeedsReview           string `yaml:"quarantine_needs_review" json:"quarantine_needs_review"`
 	StagingDir                      string `yaml:"staging_dir" json:"staging_dir"`
+	StagingExtractedDir             string `yaml:"staging_extracted_dir" json:"staging_extracted_dir"`
 	NormalizedDir                   string `yaml:"normalized_dir" json:"normalized_dir"`
 	ReconciledDir                   string `yaml:"reconciled_dir" json:"reconciled_dir"`
 	MasterDir                       string `yaml:"master_dir" json:"master_dir"`
@@ -178,9 +179,10 @@ type IntakeRecord struct {
 	SHA256         string          `json:"sha256"`
 	Detection      DetectionResult `json:"detection"`
 	MatchedSource  string          `json:"matched_source,omitempty"`
+	RawCopyPath    string          `json:"raw_copy_path,omitempty"`
 	ExtractedFiles []string        `json:"extracted_files,omitempty"`
 	Destination    string          `json:"destination"`
-	Action         string          `json:"action"` // staged, quarantined_unknown, quarantined_metadata, error
+	Action         string          `json:"action"` // staged, quarantined_unknown, quarantined_metadata, quarantined_review, error
 	Reason         string          `json:"reason"`
 }
 

@@ -45,9 +45,23 @@ func IsSupportedFormat(format models.FileFormat, cfg models.IntakeConfig) bool {
 	return false
 }
 
+// ExtractedDirForHash mengembalikan lokasi tunggal hasil ekstraksi arsip di staging/extracted.
+func ExtractedDirForHash(vcfg *models.ValidationConfig, sha256Hex string) string {
+	base := vcfg.Paths.StagingExtractedDir
+	if base == "" {
+		base = filepath.Join(vcfg.Paths.StagingDir, "extracted")
+	}
+	prefix := sha256Hex
+	if len(prefix) > 12 {
+		prefix = prefix[:12]
+	}
+	return filepath.Join(base, prefix)
+}
+
 // ScanInbox memindai data/inbox/unclassified, menghitung SHA-256, mendeteksi format aktual,
-// mengekstrak arsip ZIP/GZIP secara aman ke staging, dan mengarantina file tak dikenal.
-// File tidak pernah dieksekusi dan file asli disalin (bukan dihapus) untuk jejak audit.
+// menyalin sumber teridentifikasi secara immutable ke data/raw/<kategori>/<provider>/,
+// mengekstrak arsip ZIP/GZIP ke data/staging/extracted/<hash12>/, dan mengarantina file tak dikenal.
+// File asli di inbox/ tidak pernah diubah, dipindahkan, atau dieksekusi.
 func ScanInbox(vcfg *models.ValidationConfig, sf *models.SourcesFile) ([]models.IntakeRecord, error) {
 	inboxDir := vcfg.Paths.InboxDir
 	if err := os.MkdirAll(inboxDir, 0o755); err != nil {
@@ -106,20 +120,25 @@ func processInboxFile(path string, vcfg *models.ValidationConfig, sf *models.Sou
 
 	if vcfg.Intake.MaxFileSizeBytes > 0 && det.FileSizeBytes > vcfg.Intake.MaxFileSizeBytes {
 		dst := quarantinePath(vcfg.Paths.QuarantineNeedsReview, hash, path)
-		_ = copyFile(path, dst)
+		if err := copyImmutable(path, dst, hash); err != nil {
+			rec.Action = "error"
+			rec.Reason = fmt.Sprintf("quarantine copy failed: %v", err)
+			return rec
+		}
 		rec.Destination = dst
 		rec.Action = "quarantined_review"
 		rec.Reason = fmt.Sprintf("file size %d exceeds max_file_size_bytes %d", det.FileSizeBytes, vcfg.Intake.MaxFileSizeBytes)
 		return rec
 	}
 
-	if src := config.MatchSource(path, sf); src != nil {
-		rec.MatchedSource = src.ID
+	matched := config.MatchSource(path, sf)
+	if matched != nil {
+		rec.MatchedSource = matched.ID
 	}
 
 	if !IsSupportedFormat(det.ActualFormat, vcfg.Intake) {
 		dst := quarantinePath(vcfg.Paths.QuarantineUnknownFormat, hash, path)
-		if err := copyFile(path, dst); err != nil {
+		if err := copyImmutable(path, dst, hash); err != nil {
 			rec.Action = "error"
 			rec.Reason = fmt.Sprintf("quarantine copy failed: %v", err)
 			return rec
@@ -130,40 +149,55 @@ func processInboxFile(path string, vcfg *models.ValidationConfig, sf *models.Sou
 		return rec
 	}
 
-	stageDir := filepath.Join(vcfg.Paths.StagingDir, hash[:12])
+	// Jika cocok dengan registry sumber, selalu simpan salinan immutable di data/raw/<kategori>/<provider>/.
+	var disabledNote string
+	if matched != nil && matched.LocalDir != "" {
+		rawDst, err := ensureImmutableRawCopy(path, matched.LocalDir, hash)
+		if err != nil {
+			rec.Action = "error"
+			rec.Reason = fmt.Sprintf("immutable raw copy failed: %v", err)
+			return rec
+		}
+		rec.RawCopyPath = rawDst
+		if !matched.Enabled {
+			disabledNote = " (note: matched source is currently disabled in sources.yaml)"
+		}
+	}
+
+	extractDir := ExtractedDirForHash(vcfg, hash)
 	switch det.ActualFormat {
 	case models.FormatZIP:
-		extracted, err := file_detection.ExtractZIP(path, stageDir, vcfg.Intake)
+		extracted, err := file_detection.ExtractZIP(path, extractDir, vcfg.Intake)
 		if err != nil {
 			dst := quarantinePath(vcfg.Paths.QuarantineUnknownFormat, hash, path)
-			_ = copyFile(path, dst)
+			_ = copyImmutable(path, dst, hash)
 			rec.Destination = dst
 			rec.Action = "quarantined_unknown"
 			rec.Reason = fmt.Sprintf("safe ZIP extraction rejected: %v", err)
 			return rec
 		}
 		rec.ExtractedFiles = extracted
-		rec.Destination = stageDir
+		rec.Destination = extractDir
 		rec.Action = "staged"
-		rec.Reason = fmt.Sprintf("verified ZIP archive extracted safely (%d files)", len(extracted))
+		rec.Reason = fmt.Sprintf("verified ZIP archive extracted safely to staging/extracted (%d files)%s", len(extracted), disabledNote)
 	case models.FormatGZIP:
-		extracted, err := file_detection.ExtractGZIP(path, stageDir, vcfg.Intake)
+		extracted, err := file_detection.ExtractGZIP(path, extractDir, vcfg.Intake)
 		if err != nil {
 			dst := quarantinePath(vcfg.Paths.QuarantineUnknownFormat, hash, path)
-			_ = copyFile(path, dst)
+			_ = copyImmutable(path, dst, hash)
 			rec.Destination = dst
 			rec.Action = "quarantined_unknown"
 			rec.Reason = fmt.Sprintf("safe GZIP extraction rejected: %v", err)
 			return rec
 		}
 		rec.ExtractedFiles = []string{extracted}
-		rec.Destination = stageDir
+		rec.Destination = extractDir
 		rec.Action = "staged"
-		rec.Reason = "verified GZIP archive extracted safely"
+		rec.Reason = fmt.Sprintf("verified GZIP archive extracted safely to staging/extracted%s", disabledNote)
 	default:
-		if rec.MatchedSource == "" {
+		if matched == nil {
 			dst := quarantinePath(vcfg.Paths.QuarantineInsufficientMetadata, hash, path)
-			if err := copyFile(path, dst); err != nil {
+			if err := copyImmutable(path, dst, hash); err != nil {
 				rec.Action = "error"
 				rec.Reason = fmt.Sprintf("quarantine copy failed: %v", err)
 				return rec
@@ -173,15 +207,9 @@ func processInboxFile(path string, vcfg *models.ValidationConfig, sf *models.Sou
 			rec.Reason = fmt.Sprintf("supported format %q detected, but source metadata is missing (not matched in sources.yaml)", det.ActualFormat)
 			return rec
 		}
-		dst := filepath.Join(stageDir, filepath.Base(path))
-		if err := copyFile(path, dst); err != nil {
-			rec.Action = "error"
-			rec.Reason = fmt.Sprintf("staging copy failed: %v", err)
-			return rec
-		}
-		rec.Destination = dst
+		rec.Destination = rec.RawCopyPath
 		rec.Action = "staged"
-		rec.Reason = fmt.Sprintf("staged for validation as format %q", det.ActualFormat)
+		rec.Reason = fmt.Sprintf("immutable copy stored in raw/ for validation as format %q%s", det.ActualFormat, disabledNote)
 	}
 
 	return rec
@@ -193,6 +221,39 @@ func quarantinePath(baseDir, sha256Hex, origPath string) string {
 		prefix = prefix[:8]
 	}
 	return filepath.Join(baseDir, fmt.Sprintf("%s_%s", prefix, filepath.Base(origPath)))
+}
+
+// ensureImmutableRawCopy menyalin file secara immutable ke destDir:
+// - Jika file bernama sama belum ada -> salin.
+// - Jika sudah ada dengan SHA-256 identik -> gunakan ulang (idempoten).
+// - Jika sudah ada dengan isi berbeda -> simpan sebagai <hash8>_<nama> agar salinan lama tidak tertimpa.
+func ensureImmutableRawCopy(src, destDir, srcSHA256 string) (string, error) {
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		return "", err
+	}
+	base := filepath.Base(src)
+	candidate := filepath.Join(destDir, base)
+	if _, err := os.Stat(candidate); err == nil {
+		existingHash, hashErr := ComputeSHA256(candidate)
+		if hashErr == nil && existingHash == srcSHA256 {
+			return candidate, nil
+		}
+		candidate = quarantinePath(destDir, srcSHA256, src)
+	}
+	if err := copyImmutable(src, candidate, srcSHA256); err != nil {
+		return "", err
+	}
+	return candidate, nil
+}
+
+func copyImmutable(src, dst, srcSHA256 string) error {
+	if _, err := os.Stat(dst); err == nil {
+		existingHash, hashErr := ComputeSHA256(dst)
+		if hashErr == nil && existingHash == srcSHA256 {
+			return nil
+		}
+	}
+	return copyFile(src, dst)
 }
 
 func copyFile(src, dst string) error {

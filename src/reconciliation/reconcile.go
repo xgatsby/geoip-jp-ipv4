@@ -21,6 +21,37 @@ type Result struct {
 	Report    models.QualityReport
 }
 
+// ValidatePrimaryAvailability memastikan build multi-sumber memiliki minimal satu sumber
+// primary aktif dengan record IPv4 dan target negara (JP) yang valid — mencegah master kosong diam-diam.
+func ValidatePrimaryAvailability(sources []models.SourceConfig, records []models.NormalizedRecord, targetCountry string) error {
+	var primaryIDs []string
+	for _, s := range sources {
+		if s.Enabled && s.Category == models.CategoryGeolocation && s.Role == models.RolePrimary {
+			primaryIDs = append(primaryIDs, s.ID)
+		}
+	}
+	if len(primaryIDs) == 0 {
+		return fmt.Errorf("no enabled geolocation source with role 'primary' in config/sources.yaml")
+	}
+
+	var primaryIPv4, primaryTarget int
+	for _, r := range records {
+		if r.Category == models.CategoryGeolocation && r.SourceRole == models.RolePrimary {
+			primaryIPv4++
+			if r.CountryCode == targetCountry {
+				primaryTarget++
+			}
+		}
+	}
+	if primaryIPv4 == 0 {
+		return fmt.Errorf("primary source(s) %v yielded 0 accepted IPv4 records; check files in data/raw/ and data/staging/extracted/", primaryIDs)
+	}
+	if primaryTarget == 0 {
+		return fmt.Errorf("primary source(s) %v yielded %d IPv4 records but 0 records for target_country %q", primaryIDs, primaryIPv4, targetCountry)
+	}
+	return nil
+}
+
 // Reconcile membandingkan sumber geolokasi primary terhadap sumber pembanding (secondary),
 // mendeteksi overlap dan konflik secara presisi menggunakan go4.org/netipx, lalu memperkaya
 // record dengan allocation_country (RIR) dan origin_asn (network/ASN).
