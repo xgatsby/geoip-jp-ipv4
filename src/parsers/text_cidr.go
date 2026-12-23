@@ -161,20 +161,25 @@ func (p *RIRDelegatedParser) Inspect(path string, sampleSize int) (models.Inspec
 		if recType == "summary" || cc == "*" || status == "available" || status == "reserved" {
 			continue
 		}
-		res.SampledRecords++
 		switch recType {
 		case "ipv4":
+			res.SampledRecords++
 			res.HasIPData = true
 			res.HasIPv4 = true
 			res.IPv4Records++
 		case "ipv6":
+			res.SampledRecords++
 			res.HasIPData = true
 			res.HasIPv6 = true
 			res.IPv6Records++
 		case "asn":
+			// File NRO menempatkan >100.000 baris ASN sebelum blok IPv4; jangan habiskan
+			// kuota sampleSize hanya untuk baris ASN agar deteksi IPv4 tetap akurat.
 			res.HasASN = true
+			continue
 		default:
 			res.InvalidRecords++
+			continue
 		}
 		if isCountryCode(cc) {
 			res.HasCountryMapping = true

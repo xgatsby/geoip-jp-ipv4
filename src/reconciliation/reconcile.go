@@ -1,6 +1,7 @@
 package reconciliation
 
 import (
+	"encoding/binary"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -73,11 +74,6 @@ func Reconcile(
 	var secondaryNonJPBuilder netipx.IPSetBuilder
 	secondarySourceNames := make(map[string]struct{})
 
-	type metaEntry struct {
-		prefix netip.Prefix
-		value  string
-		source string
-	}
 	var secondaryNonJPList []metaEntry
 	var secondaryJPList []metaEntry
 	var allocList []metaEntry
@@ -151,25 +147,21 @@ func Reconcile(
 	corroboratedSet := intersectIPSet(nonConflictPrimary, secJPSet)
 	singleSourceSet := subtractIPSet(nonConflictPrimary, corroboratedSet)
 
+	primaryIdx := newMetaIndex(primaryLookup)
+	secJPIdx := newMetaIndex(secondaryJPList)
+	secNonJPIdx := newMetaIndex(secondaryNonJPList)
+	allocIdx := newMetaIndex(allocList)
+	asnIdx := newMetaIndex(asnList)
+
 	findPrimary := func(p netip.Prefix) (string, string) {
-		for _, e := range primaryLookup {
-			if e.prefix.Overlaps(p) {
-				ver := e.source
-				if ver == "" {
-					ver = primaryVersion
-				}
-				return e.value, ver
+		if e, ok := primaryIdx.findOverlap(p); ok {
+			ver := e.source
+			if ver == "" {
+				ver = primaryVersion
 			}
+			return e.value, ver
 		}
 		return primarySourceName, primaryVersion
-	}
-	findFirst := func(list []metaEntry, p netip.Prefix) (val, src string) {
-		for _, e := range list {
-			if e.prefix.Overlaps(p) {
-				return e.value, e.source
-			}
-		}
-		return "", ""
 	}
 
 	var master []models.MasterRecord
@@ -181,9 +173,15 @@ func Reconcile(
 			pSrc, pVer := findPrimary(p)
 			secSrc := ""
 			if status == models.EvidenceCorroborated {
-				_, secSrc = findFirst(secondaryJPList, p)
+				if e, ok := secJPIdx.findOverlap(p); ok {
+					secSrc = e.source
+				}
 			} else if status == models.EvidenceConflict {
-				otherCC, otherSrc := findFirst(secondaryNonJPList, p)
+				var otherCC, otherSrc string
+				if e, ok := secNonJPIdx.findOverlap(p); ok {
+					otherCC = e.value
+					otherSrc = e.source
+				}
 				secSrc = otherSrc
 				resText := "excluded_from_strict_release"
 				if vcfg.Reconciliation.IncludeConflict {
@@ -199,8 +197,14 @@ func Reconcile(
 				})
 			}
 
-			allocCC, _ := findFirst(allocList, p)
-			asn, _ := findFirst(asnList, p)
+			allocCC := ""
+			if e, ok := allocIdx.findOverlap(p); ok {
+				allocCC = e.value
+			}
+			asn := ""
+			if e, ok := asnIdx.findOverlap(p); ok {
+				asn = e.value
+			}
 			valStatus := "pass"
 			if status == models.EvidenceConflict {
 				valStatus = "needs_review"
@@ -417,4 +421,82 @@ func prefixIPv4Count(p netip.Prefix) uint64 {
 	}
 	hostBits := 32 - p.Bits()
 	return uint64(1) << hostBits
+}
+
+type metaEntry struct {
+	prefix netip.Prefix
+	value  string
+	source string
+}
+
+type intervalEntry struct {
+	start  uint32
+	end    uint32
+	value  string
+	source string
+}
+
+type metaIndex struct {
+	entries []intervalEntry
+	maxEnd  []uint32
+}
+
+func prefixBoundsIPv4(p netip.Prefix) (uint32, uint32, bool) {
+	p = p.Masked()
+	if !p.Addr().Is4() {
+		return 0, 0, false
+	}
+	b := p.Addr().As4()
+	start := binary.BigEndian.Uint32(b[:])
+	hostBits := 32 - p.Bits()
+	mask := uint32(0xffffffff)
+	if hostBits < 32 {
+		mask = (uint32(1) << hostBits) - 1
+	}
+	return start, start | mask, true
+}
+
+func newMetaIndex(list []metaEntry) metaIndex {
+	entries := make([]intervalEntry, 0, len(list))
+	for _, e := range list {
+		s, end, ok := prefixBoundsIPv4(e.prefix)
+		if !ok {
+			continue
+		}
+		entries = append(entries, intervalEntry{start: s, end: end, value: e.value, source: e.source})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].start != entries[j].start {
+			return entries[i].start < entries[j].start
+		}
+		return entries[i].end < entries[j].end
+	})
+	maxEnd := make([]uint32, len(entries))
+	var cur uint32
+	for i := range entries {
+		if i == 0 || entries[i].end > cur {
+			cur = entries[i].end
+		}
+		maxEnd[i] = cur
+	}
+	return metaIndex{entries: entries, maxEnd: maxEnd}
+}
+
+func (idx metaIndex) findOverlap(p netip.Prefix) (intervalEntry, bool) {
+	if len(idx.entries) == 0 {
+		return intervalEntry{}, false
+	}
+	qStart, qEnd, ok := prefixBoundsIPv4(p)
+	if !ok {
+		return intervalEntry{}, false
+	}
+	hi := sort.Search(len(idx.entries), func(i int) bool {
+		return idx.entries[i].start > qEnd
+	}) - 1
+	for i := hi; i >= 0 && idx.maxEnd[i] >= qStart; i-- {
+		if idx.entries[i].end >= qStart {
+			return idx.entries[i], true
+		}
+	}
+	return intervalEntry{}, false
 }

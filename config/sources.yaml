@@ -42,8 +42,8 @@ sources:
     name: DB-IP IP to Country Lite
     provider: DB-IP
     category: geolocation
-    role: primary
-    enabled: true
+    role: secondary
+    enabled: false
     local_dir: data/raw/geolocation/db-ip
     expected_formats: [mmdb, csv, gzip]
     file_patterns: ["*dbip-country*", "*db-ip*"]
@@ -51,7 +51,7 @@ sources:
     license: "CC BY 4.0 (atribusi wajib)"
     license_status: restricted
     freshness_max_days: 45
-    notes: "Sumber geolokasi utama (sementara 1 primary + 1 secondary). Konfirmasi ulang setelah inspeksi inbox."
+    notes: "Dinonaktifkan pada build ini (snapshot 2026-12-01, lebih tua dari IPinfo Lite 2026-12-22 & IP2Location 2026-12-14)."
 
   - id: ip2location-lite-db1
     name: IP2Location LITE DB1 Country
@@ -63,25 +63,25 @@ sources:
     expected_formats: [mmdb, csv, zip]
     file_patterns: ["*ip2location*", "*ip-country*"]
     url: "https://lite.ip2location.com/"
-    license: "IP2Location LITE License / CC BY-SA 4.0 (atribusi wajib; verifikasi redistribusi)"
+    license: "CC BY-SA 4.0 (lihat README_LITE.TXT; atribusi wajib & verifikasi ShareAlike)"
     license_status: restricted
     freshness_max_days: 45
-    notes: "Sumber pembanding independen (MMDB, CSV, atau ZIP). Konfirmasi ulang setelah inspeksi inbox."
+    notes: "Sumber pembanding independen (build 2026-12-14, 200.256.000 IPv4 JP)."
 
   - id: ipinfo-country
-    name: IPinfo Country Database
+    name: IPinfo Country Lite Database
     provider: IPinfo
     category: geolocation
-    role: secondary
-    enabled: false
+    role: primary
+    enabled: true
     local_dir: data/raw/geolocation/ipinfo
     expected_formats: [mmdb, csv, json, gzip]
     file_patterns: ["*ipinfo*"]
     url: "https://ipinfo.io/developers/database-download"
-    license: "IPinfo License (verifikasi paket & ketentuan distribusi)"
-    license_status: unknown
+    license: "IPinfo Lite License (cek ketentuan atribusi/redistribusi sebelum rilis publik)"
+    license_status: restricted
     freshness_max_days: 45
-    notes: "Diaktifkan setelah file resmi tersedia dan license_status diverifikasi."
+    notes: "Sumber geolokasi utama (build 2026-12-22, 200.260.560 IPv4 JP, paling segar di inbox)."
 
   - id: iptoasn
     name: IPtoASN
