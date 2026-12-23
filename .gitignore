@@ -38,9 +38,9 @@ data/reports/**/*
 !data/reports/**/
 !data/reports/**/.gitkeep
 
-# Generated rule-set artifacts (comment out if publishing via git)
+# Generated rule-set artifacts (publish .srs only; ignore .json)
 output/sing-box/*.json
-output/sing-box/*.srs
+!output/sing-box/*.srs
 
 # Go workspace / IDE / OS
 .vscode/

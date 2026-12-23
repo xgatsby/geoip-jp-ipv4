@@ -77,7 +77,7 @@ release:
   # Format versi sing-box headless rule-set JSON (1, 2, atau 3)
   singbox_ruleset_version: 2
   # Nama binary sing-box (bisa diisi path lengkap seperti C:/Tools/sing-box/sing-box.exe)
-  singbox_binary: "C:/Users/Rizki Ramadhan Lubis/AppData/Local/Microsoft/WinGet/Packages/SagerNet.sing-box_Microsoft.Winget.Source_8wekyb3d8bbwe/sing-box-1.14.9-windows-amd64/sing-box.exe"
+  singbox_binary: "sing-box"
   # Jika true, build akan gagal apabila binary sing-box tidak ditemukan
   # Jika false, JSON dan manifest tetap dibuat dan status compile ditandai "skipped"
   require_singbox_binary: false
