@@ -120,7 +120,7 @@ func (p *MMDBParser) Parse(path string, src models.SourceConfig) ([]models.RawRe
 }
 
 // extractMMDBCountry membaca beberapa variasi skema MMDB umum:
-//   - MaxMind GeoLite2/GeoIP2: country.iso_code atau registered_country.iso_code
+//   - MaxMind GeoLite2/GeoIP2: country.iso_code (TIDAK fallback ke registered_country)
 //   - DB-IP Country Lite: country.iso_code
 //   - IPinfo Country / Free: country (string) atau country_code (string)
 func extractMMDBCountry(m map[string]any) string {
@@ -143,13 +143,6 @@ func extractMMDBCountry(m map[string]any) string {
 				if cc := normalizeCountry(iso); isCountryCode(cc) {
 					return cc
 				}
-			}
-		}
-	}
-	if rc, ok := m["registered_country"].(map[string]any); ok {
-		if iso, ok := rc["iso_code"].(string); ok {
-			if cc := normalizeCountry(iso); isCountryCode(cc) {
-				return cc
 			}
 		}
 	}

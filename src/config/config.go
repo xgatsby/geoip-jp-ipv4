@@ -58,7 +58,7 @@ func LoadValidation(path string) (*models.ValidationConfig, error) {
 		cfg.Reconciliation.MaxPrefixLen = 32
 	}
 	if cfg.Release.SingBoxRuleSetVersion < 1 || cfg.Release.SingBoxRuleSetVersion > 3 {
-		cfg.Release.SingBoxRuleSetVersion = 2
+		cfg.Release.SingBoxRuleSetVersion = 1
 	}
 	return cfg, nil
 }
@@ -109,7 +109,7 @@ func DefaultValidationConfig() *models.ValidationConfig {
 		},
 		Release: models.ReleasePolicy{
 			RuleSetName:           "geoip-jp-ipv4",
-			SingBoxRuleSetVersion: 2,
+			SingBoxRuleSetVersion: 1,
 			SingBoxBinary:         "sing-box",
 			RequireSingBoxBinary:  false,
 			DefaultVersionPrefix:  "v1.0.0",

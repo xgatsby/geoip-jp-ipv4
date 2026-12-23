@@ -1,0 +1,102 @@
+# Daftar IP sampel berlabel untuk uji regresi GeoIP Japan IPv4
+# Catatan: Ini adalah sampel regresi (regression samples) untuk mendeteksi
+# kesalahan mencolok setiap kali membuat file .srs — bukan ground truth global.
+
+version: "1.0"
+
+samples:
+  # --- Broadband / ISP Jepang ---
+  - ip: "1.0.16.1"
+    category: "broadband"
+    expected_jp: true
+    note: "I2TS / JP"
+  - ip: "118.238.200.1"
+    category: "broadband"
+    expected_jp: true
+    note: "NTT OCN / JP"
+  - ip: "126.1.1.1"
+    category: "broadband"
+    expected_jp: true
+    note: "SoftBank BB / JP"
+
+  # --- Mobile carrier Jepang ---
+  - ip: "49.96.0.1"
+    category: "mobile"
+    expected_jp: true
+    note: "NTT Docomo spmode / JP"
+  - ip: "106.128.0.1"
+    category: "mobile"
+    expected_jp: true
+    note: "KDDI au mobile / JP"
+  - ip: "126.168.0.1"
+    category: "mobile"
+    expected_jp: true
+    note: "SoftBank mobile / JP"
+
+  # --- Hosting / Data Center Jepang ---
+  - ip: "202.232.2.1"
+    category: "hosting"
+    expected_jp: true
+    note: "IIJ / JP"
+  - ip: "133.242.0.1"
+    category: "hosting"
+    expected_jp: true
+    note: "SAKURA Internet / JP"
+  - ip: "153.120.0.1"
+    category: "hosting"
+    expected_jp: true
+    note: "SAKURA Cloud / JP"
+
+  # --- Cloud Region Jepang ---
+  - ip: "13.112.0.1"
+    category: "cloud"
+    expected_jp: true
+    note: "AWS ap-northeast-1 Tokyo"
+  - ip: "34.84.0.1"
+    category: "cloud"
+    expected_jp: true
+    note: "GCP asia-northeast1 Tokyo"
+
+  # --- Akademik & Infrastruktur Jepang ---
+  - ip: "133.1.1.1"
+    category: "academic"
+    expected_jp: true
+    note: "Osaka University / JP"
+  - ip: "210.173.160.27"
+    category: "infra"
+    expected_jp: true
+    note: "MFEED / JPNIC"
+
+  # --- Negatif: Non-JP ---
+  - ip: "8.8.8.8"
+    category: "non-jp"
+    expected_jp: false
+    note: "Google DNS / US"
+  - ip: "1.1.1.1"
+    category: "non-jp"
+    expected_jp: false
+    note: "Cloudflare Anycast"
+  - ip: "114.114.114.114"
+    category: "non-jp"
+    expected_jp: false
+    note: "114DNS / CN"
+
+  # --- Negatif: Private / Loopback ---
+  - ip: "10.0.0.1"
+    category: "private"
+    expected_jp: false
+    note: "RFC 1918"
+  - ip: "192.168.1.1"
+    category: "private"
+    expected_jp: false
+    note: "RFC 1918"
+  - ip: "127.0.0.1"
+    category: "private"
+    expected_jp: false
+    note: "Loopback"
+
+  # --- Negatif: IPv6 ---
+  - ip: "2001:268::1"
+    category: "ipv6"
+    expected_jp: false
+    note: "IPv6 JP (must NOT match IPv4 rule-set)"

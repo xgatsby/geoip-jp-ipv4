@@ -27,27 +27,25 @@ type DelimitedParser struct {
 }
 
 type colMapping struct {
-	hasHeader     bool
-	prefixIdx     int
-	startIdx      int
-	endIdx        int
-	countryIdx    int
-	geonameIdx    int
-	regGeonameIdx int
-	asnIdx        int
-	schemaDesc    string
-	headers       []string
+	hasHeader  bool
+	prefixIdx  int
+	startIdx   int
+	endIdx     int
+	countryIdx int
+	geonameIdx int
+	asnIdx     int
+	schemaDesc string
+	headers    []string
 }
 
 func newEmptyMapping() colMapping {
 	return colMapping{
-		prefixIdx:     -1,
-		startIdx:      -1,
-		endIdx:        -1,
-		countryIdx:    -1,
-		geonameIdx:    -1,
-		regGeonameIdx: -1,
-		asnIdx:        -1,
+		prefixIdx:  -1,
+		startIdx:   -1,
+		endIdx:     -1,
+		countryIdx: -1,
+		geonameIdx: -1,
+		asnIdx:     -1,
 	}
 }
 
@@ -107,8 +105,9 @@ func (p *DelimitedParser) Inspect(path string, sampleSize int) (models.Inspectio
 	}
 
 	// Cek sibling MaxMind Locations CSV jika header menggunakan geoname_id.
+	// Tidak menggunakan registered_country_geoname_id agar tidak mencampur registrasi dengan lokasi.
 	var geoMap map[string]string
-	if m.countryIdx < 0 && (m.geonameIdx >= 0 || m.regGeonameIdx >= 0) {
+	if m.countryIdx < 0 && m.geonameIdx >= 0 {
 		geoMap = loadSiblingGeoLiteLocations(path)
 		if len(geoMap) > 0 {
 			res.HasCountryMapping = true
@@ -193,7 +192,7 @@ func (p *DelimitedParser) Parse(path string, src models.SourceConfig) ([]models.
 	m := detectColumns(first, p.Comma)
 
 	var geoMap map[string]string
-	if m.countryIdx < 0 && (m.geonameIdx >= 0 || m.regGeonameIdx >= 0) {
+	if m.countryIdx < 0 && m.geonameIdx >= 0 {
 		geoMap = loadSiblingGeoLiteLocations(path)
 	}
 
@@ -270,9 +269,6 @@ func detectColumns(first []string, comma rune) colMapping {
 		case "geoname_id":
 			m.geonameIdx = i
 			m.hasHeader = true
-		case "registered_country_geoname_id":
-			m.regGeonameIdx = i
-			m.hasHeader = true
 		case "asn", "autonomous_system_number", "origin_asn", "as_number":
 			m.asnIdx = i
 			m.hasHeader = true
@@ -284,7 +280,7 @@ func detectColumns(first []string, comma rune) colMapping {
 		switch {
 		case m.prefixIdx >= 0 && m.countryIdx >= 0:
 			m.schemaDesc = "headered CIDR + country table"
-		case m.prefixIdx >= 0 && (m.geonameIdx >= 0 || m.regGeonameIdx >= 0):
+		case m.prefixIdx >= 0 && m.geonameIdx >= 0:
 			m.schemaDesc = "MaxMind GeoLite2 CSV blocks format"
 		case m.prefixIdx >= 0 && m.asnIdx >= 0:
 			m.schemaDesc = "headered CIDR + ASN table"
@@ -387,16 +383,9 @@ func extractCountry(row []string, m colMapping, geoMap map[string]string) string
 			return cc
 		}
 	}
-	if len(geoMap) > 0 {
-		if m.geonameIdx >= 0 && m.geonameIdx < len(row) {
-			if cc, ok := geoMap[strings.TrimSpace(row[m.geonameIdx])]; ok && isCountryCode(cc) {
-				return cc
-			}
-		}
-		if m.regGeonameIdx >= 0 && m.regGeonameIdx < len(row) {
-			if cc, ok := geoMap[strings.TrimSpace(row[m.regGeonameIdx])]; ok && isCountryCode(cc) {
-				return cc
-			}
+	if len(geoMap) > 0 && m.geonameIdx >= 0 && m.geonameIdx < len(row) {
+		if cc, ok := geoMap[strings.TrimSpace(row[m.geonameIdx])]; ok && isCountryCode(cc) {
+			return cc
 		}
 	}
 	return ""

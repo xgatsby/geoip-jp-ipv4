@@ -50,7 +50,7 @@ func TestSingBoxCompileJSONAndDeterminism(t *testing.T) {
 	if err := json.Unmarshal(rawJSON, &rs); err != nil {
 		t.Fatalf("invalid sing-box JSON: %v", err)
 	}
-	if rs.Version != 2 || len(rs.Rules) != 1 || len(rs.Rules[0].IPCIDR) != 1 || rs.Rules[0].IPCIDR[0] != "1.0.16.0/23" {
+	if rs.Version != 1 || len(rs.Rules) != 1 || len(rs.Rules[0].IPCIDR) != 1 || rs.Rules[0].IPCIDR[0] != "1.0.16.0/23" {
 		t.Fatalf("unexpected rule-set JSON: %+v", rs)
 	}
 

@@ -81,7 +81,7 @@ func Compile(
 	// 3. Tulis file JSON sing-box headless rule-set.
 	rsVersion := vcfg.Release.SingBoxRuleSetVersion
 	if rsVersion < 1 || rsVersion > 3 {
-		rsVersion = 2
+		rsVersion = 1
 	}
 	ruleset := models.SingBoxRuleSet{
 		Version: rsVersion,
